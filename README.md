@@ -19,3 +19,15 @@ How to run the code:<br/><br/>
     python3 test_ollama.py<br/>
     python3 test_chromadb.py<br/>
     python3 test_pdf_chromadb.py<br/>
+
+Ask the ASHA assistant a question:<br/><br/>
+
+1. Install Ollama and download the two models (needs internet once)<br/>
+    ollama pull qwen3.5:4b<br/>
+    ollama pull nomic-embed-text<br/>
+2. Build the database (once, and again whenever a PDF is added to the data folder)<br/>
+    python build_database.py<br/>
+3. Ask a question<br/>
+    python ask.py "For how many days should zinc be given?"<br/>
+4. Or open the chat screen in your browser (press Ctrl+C in Terminal to stop it)<br/>
+    streamlit run app.py<br/>

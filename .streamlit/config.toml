@@ -1,0 +1,12 @@
+[server]
+address = "localhost"        # only this laptop can open the app
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false     # the app must work offline and send nothing out
+
+[client]
+toolbarMode = "minimal"      # hides the Deploy button and developer menu
+
+[theme]
+primaryColor = "#0F766E"

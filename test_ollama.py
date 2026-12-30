@@ -3,8 +3,8 @@ test_ollama.py
 Checks that Ollama is running on this computer and that a model can answer.
 
 How to run (in Terminal, inside the ASHA_EDI_FY_Project folder):
-    python3 test_ollama.py              # uses the first model you have installed
-    python3 test_ollama.py llama3.2     # or name a specific model
+    python3 test_ollama.py              # uses qwen3.5:4b (DEFAULT_MODEL below)
+    python3 test_ollama.py qwen3.5:9b   # or name a specific model
 
 Only uses Python's built-in libraries, so nothing extra to install.
 """
@@ -16,6 +16,7 @@ import urllib.request
 import urllib.error
 
 OLLAMA_URL = "http://localhost:11434"   # Ollama's default address
+DEFAULT_MODEL = "qwen3.5:4b"            # the 9B version is too heavy for our laptops
 
 
 def call_ollama(path, payload=None, timeout=120):
@@ -51,7 +52,7 @@ def list_models():
     models = call_ollama("/api/tags", timeout=10).get("models", [])
     if not models:
         print("   No models found.")
-        print("   Fix: download one, e.g.  ollama pull llama3.2")
+        print(f"   Fix: download one, e.g.  ollama pull {DEFAULT_MODEL}")
         return []
     for m in models:
         size_gb = m.get("size", 0) / 1e9
@@ -67,6 +68,7 @@ def test_chat(model):
         "model": model,
         "messages": [{"role": "user", "content": question}],
         "stream": False,   # wait for the full answer instead of word-by-word
+        "think": False,    # skip the hidden "thinking" step, so answers come much faster
     }
     start = time.time()
     reply = call_ollama("/api/chat", payload, timeout=300)
@@ -92,14 +94,14 @@ def main():
     if not installed:
         sys.exit(1)
 
-    # Use the model typed after the script name, otherwise the first one found
-    model = sys.argv[1] if len(sys.argv) > 1 else installed[0]
+    # Use the model typed after the script name, otherwise DEFAULT_MODEL
+    model = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_MODEL
     if model not in installed and f"{model}:latest" not in installed:
         print(f"\n   '{model}' is not installed. Fix: ollama pull {model}")
         sys.exit(1)
 
     try:
-        test_chat("qwen3.5:9b")
+        test_chat(model)
     except urllib.error.HTTPError as e:
         print("   FAILED - Ollama returned an error:", e.read().decode("utf-8"))
         sys.exit(1)
