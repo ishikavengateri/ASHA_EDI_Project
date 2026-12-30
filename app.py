@@ -24,19 +24,22 @@ def show_result(result):
     """Show one answer, the handbook text behind it, and the referral advice."""
     if result["status"] == "answered":
         st.markdown(result["answer"])
+    elif result["status"] == "refer":       # fixed emergency answer
+        st.error(result["answer"])
+    else:
+        st.warning(result["answer"])
+    if result["sources"]:
         st.markdown("**Source** (open to check the handbook text)")
         for source, passage in zip(result["sources"], result["passages"]):
             with st.expander(source):
                 st.text(passage)
-    else:
-        st.warning(result["answer"])
     st.markdown(f"**{REFERRAL}**")      # always shown, even when nothing was found
 
 
 def get_answer(question):
     """Return the result, or show how to fix the problem and return None."""
     try:
-        with st.spinner("Searching the handbook..."):
+        with st.spinner("Searching the handbooks..."):
             return answer_question(open_collection(), question)
     except SystemExit:      # open_collection() stops the program if there is no database
         st.error("The handbook database has not been built yet. "
@@ -57,13 +60,13 @@ if "history" not in st.session_state:
     st.session_state.history = []       # list of (question, result)
 
 st.title("ASHA Health Assistant")
-st.write("Answers come only from the ASHA handbook, with the page number. "
+st.write("Answers come only from the ASHA handbooks, with the page number. "
          "Works offline on this laptop.")
 st.caption("It does not diagnose patients or choose medicines for them. "
            "Each question is answered separately, so include all the details every time.")
 
 # The input box is read first so that the examples disappear once a question is asked.
-question = st.chat_input("Ask a question about the handbook", max_chars=500)
+question = st.chat_input("Ask a question about the handbooks", max_chars=500)
 
 start_area = st.empty()
 if not st.session_state.history and not question:

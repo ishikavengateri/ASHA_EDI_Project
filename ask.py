@@ -33,24 +33,69 @@ MAX_DISTANCE = 0.36      # if even the best passage is further than this -> "not
 NOT_FOUND = "Not found in the guidelines. Please ask your ANM or the health centre (PHC)."
 REFUSAL = ("I can't diagnose a patient or choose medicines for them. "
            "Please contact your ANM or a doctor.")
-# Our only handbook so far covers home visits from 3 months of age. In testing, the
-# model applied its "fever for more than seven days" rule to a newborn, which is
-# dangerous. Remove this rule only after adding and testing a newborn (HBNC) handbook.
-NEWBORN_WORDS = re.compile(r"new[\s-]?born|neonat|just born|(day|week)s?[\s-]old", re.IGNORECASE)
-NEWBORN = ("This handbook does not cover newborns. If a newborn has a fever or seems "
-           "unwell, refer to a health facility straight away.")
-REFERRAL = ("If the child has any danger sign, or you are not sure, "
+
+# ---------- Fixed answers for two emergencies ----------
+# These never go through the model, because in testing it got them wrong.
+
+# 1. A sick newborn. The model used the "refer if fever lasts more than two days"
+#    rule, which is only for children over 2 months. A newborn must go at once.
+#    Other newborn questions (warmth, cord care, visits) are answered normally.
+NEWBORN_WORDS = re.compile(
+    r"new[\s-]?born|neonat|just born|(hour|day|week)s?[\s-]old|\b(1|one)[\s-]month[\s-]old"
+    r"|born (today|yesterday|last night|this morning|(\w+ )?(hour|day|week)s? ago)", re.IGNORECASE)
+ILLNESS_WORDS = re.compile(
+    r"fever|danger|emergenc|\brefer|hospital|feel\w* (hot|cold)|cold to touch|unwell|\bsick|\bill\b|letharg|\bdull\b|\bweak|convuls"
+    r"|seizure|\bfits?\b|vomit|jaundice|yellow|\bblue|bluish|cough|diarrh|loose motion|blood|\bpus\b"
+    r"|swollen|swelling|infect|(fast|difficult\w*|trouble|noisy|problem) (in )?breath|breathing (fast|problem|difficult)"
+    r"|(not|n't|cannot|cant|unable to|stopped|refus\w*|poor\w*) (\w+ ){0,2}"
+    r"(feed|suck|drink|cry|breath|wak|mov|pass)", re.IGNORECASE)
+NEWBORN = {
+    "status": "refer",
+    "answer": ("Refer a sick newborn to a health facility straight away, and tell the ANM or CHO. "
+               "Do not wait to see if the baby gets better. Danger signs include fever "
+               "(37.5°C / 99.5°F or more), feeling cold, not able to suck, fast or difficult breathing, "
+               "seizures, yellow palms or soles, a dull baby, and a red or swollen cord."),
+    "sources": ["Integrated ASHA Module 2026 Part B, page 46",
+                "Integrated ASHA Module 2026 Part B, page 18"],
+    "passages": ["Danger signs in newborns: difficulty in breathing, indrawing of chest; palms/soles are "
+                 "yellow; fast breathing (more than 60 breaths/min); inability to suck milk; inability to "
+                 "pass stools and urine; fever or cold to touch; seizures; dull and lethargic baby; blood "
+                 "in stool; umbilical cord swollen, red or has pus discharge; more than 10 pustules or one "
+                 "large boil; diarrhoea; eyes red and infected.",
+                 "Fever/Hyperthermia: 37.5°C (99.5°F) or more. Cold/Hypothermia: less than 36°C (96.8°F)."],
+}
+
+# 2. Snake bite. The first-aid steps are inside a picture on page 218, which the
+#    program cannot read, so the model gave the scorpion sting advice instead.
+SNAKE_WORDS = re.compile(r"snake", re.IGNORECASE)
+SNAKE_BITE = {
+    "status": "refer",
+    "answer": ("Get the person to hospital immediately: call 108/112. Keep them calm, and keep the bitten "
+               "limb still. Tell the doctor about the bite and any pain, swelling, weakness, bleeding or "
+               "difficulty in breathing. Do not tie a tourniquet, cut the wound, suck out the venom, or "
+               "let the person walk. Do not lose time looking for the snake."),
+    "sources": ["Integrated ASHA Module 2026 Part C, page 218"],
+    "passages": ["(From the picture on this page) Reassure: calm the person. Immobilise: keep the bitten limb "
+                 "still. Get to hospital immediately: call 108/112 and arrange urgent transport. Tell the "
+                 "doctor about the bite and the symptoms. Do not tie a tourniquet. Do not cut the wound or "
+                 "try to suck out the venom. Do not allow the person to walk or move unnecessarily. Do not "
+                 "delay seeking medical care while trying to find or capture the snake."],
+}
+# -------------------------------------------------------
+
+REFERRAL = ("If the person has any danger sign, or you are not sure, "
             "refer to a health facility straight away.")
 
 SYSTEM_PROMPT = """You help ASHA community health workers in India look things up in official handbooks.
 
 Rules:
-1. Use ONLY the numbered passages. Never add facts from your own memory.
-2. If the passages do not answer the question, reply with exactly: NOT_FOUND
-3. Otherwise answer in 1 to 4 short, simple sentences. Copy numbers, doses and ages exactly.
-4. If the question asks how much, how many or how often, check ALL the passages for the exact amount (such as ml, tablets or days) and give it first.
-5. After each sentence, write the number of the passage it came from, like [1]. Only use the passage numbers you were given.
-6. If the passages say to refer the child to a health facility, say so clearly."""
+- Use ONLY the numbered passages. Never add facts from your own memory.
+- If the passages do not answer the question, reply with exactly: NOT_FOUND
+- Otherwise answer in 1 to 4 short, simple sentences. Copy numbers, doses and ages exactly.
+- If the question asks how much, how many or how often, check ALL the passages for the exact amount (such as ml, tablets or days) and give it first.
+- After each sentence, write the number of the passage it came from, like [1]. Only use the passage numbers you were given.
+- If the passages say to refer the person to a health facility, say so clearly.
+- Answer only what was asked. Never join lists about different things: a list of danger signs, or of reasons to refer, is NOT the list of signs of one illness. If one passage has the list for the exact condition asked about, use only that passage."""
 
 
 # Asked as a separate yes/no step: when this was only one rule among many in the
@@ -107,14 +152,23 @@ def source_line(passage):
     return f"{passage['source'].removesuffix('.pdf')}, {pages}"
 
 
+def cited_passages(text):
+    """Return the passage numbers cited in an answer: 'Give zinc [1, 2].' -> {1, 2}"""
+    return {int(n) for group in re.findall(r"\[([\d,\s]+)\]", text)
+            for n in re.findall(r"\d+", group)}
+
+
 def answer_question(collection, question):
     """
-    Return {"status", "answer", "sources"}. status is "answered", "not_found" or
-    "refused". An "answered" result also has "passages": the handbook text behind
-    each source, in the same order. The chat screen (app.py) calls this function too.
+    Return {"status", "answer", "sources"}. status is "answered", "not_found",
+    "refused" or "refer" (a fixed emergency answer). When there are sources, the
+    result also has "passages": the handbook text behind each one, in the same order.
+    The chat screen (app.py) calls this function too.
     """
-    if NEWBORN_WORDS.search(question):
-        return {"status": "not_found", "answer": NEWBORN, "sources": []}
+    if SNAKE_WORDS.search(question):
+        return SNAKE_BITE
+    if NEWBORN_WORDS.search(question) and ILLNESS_WORDS.search(question):
+        return NEWBORN
 
     passages = find_passages(collection, question)
     if not passages or passages[0]["distance"] > MAX_DISTANCE:
@@ -124,16 +178,21 @@ def answer_question(collection, question):
         return {"status": "refused", "answer": REFUSAL, "sources": []}
 
     numbered = "\n\n".join(f"[{i}] {p['text']}" for i, p in enumerate(passages, start=1))
-    text = chat(SYSTEM_PROMPT, f"Passages:\n\n{numbered}\n\nQuestion: {question}")
-    if not text or "NOT_FOUND" in text:
-        return {"status": "not_found", "answer": NOT_FOUND, "sources": []}
+    prompt = f"Passages:\n\n{numbered}\n\nQuestion: {question}"
+    text = chat(SYSTEM_PROMPT, prompt)
+    cited = cited_passages(text)
 
     # The page numbers come from the database, not from the model, so the model
-    # cannot invent one. An answer that cites nothing, or cites a passage
-    # that does not exist, is not shown.
-    cited = {int(n) for group in re.findall(r"\[([\d,\s]+)\]", text)
-             for n in re.findall(r"\d+", group)}
-    if not cited or not cited <= set(range(1, len(passages) + 1)):
+    # cannot invent one. An answer that cites nothing, or cites a passage that does
+    # not exist, is not shown. The model gets one more try first, because it
+    # sometimes cites a step number printed inside the handbook text.
+    valid = set(range(1, len(passages) + 1))
+    if "NOT_FOUND" not in text and (not cited or not cited <= valid):
+        allowed = ", ".join(f"[{n}]" for n in sorted(valid))
+        text = chat(SYSTEM_PROMPT, f"{prompt}\n\n(Cite only {allowed}. "
+                    "Do not cite step numbers from inside a passage.)")
+        cited = cited_passages(text)
+    if "NOT_FOUND" in text or not cited or not cited <= valid:
         return {"status": "not_found", "answer": NOT_FOUND, "sources": []}
     sources = [f"[{n}] {source_line(passages[n - 1])}" for n in sorted(cited)]
     return {"status": "answered", "answer": text, "sources": sources,
