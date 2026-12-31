@@ -1,4 +1,4 @@
-README
+READMEAG
 
 Introduction to Ollama: https://www.youtube.com/watch?v=5RIOQuHOihY<br/>
 Intro to Large Language Models: https://www.youtube.com/watch?v=zjkBMFhNj_g&t=78s<br/>
@@ -31,3 +31,7 @@ Ask the ASHA assistant a question:<br/><br/>
     python ask.py "For how many days should zinc be given?"<br/>
 4. Or open the chat screen in your browser (press Ctrl+C in Terminal to stop it)<br/>
     streamlit run app.py<br/>
+
+
+Animated Explainer: https://claude.ai/artifact/8jhZMGaNaVziEB4GGtPHG8
+
